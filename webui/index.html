@@ -1,181 +1,152 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FastAPI 控制台</title>
-    <link rel="stylesheet" href="static/style.css">
+    <meta name="theme-color" content="#f5f4ef">
+    <title>知行資料室｜FastAPI 控制台</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <main class="shell">
-        <header class="hero">
-            <div>
-                <p class="eyebrow">FASTAPI / POSTGRESQL</p>
-                <h1>後端服務控制台</h1>
-                <p class="intro">在瀏覽器直接測試目前的 API 與資料庫筆記查詢。</p>
+    <div class="page-shell">
+        <header class="topbar">
+            <a class="brand" href="/" aria-label="知行資料室首頁">
+                <span class="brand-mark" aria-hidden="true">知</span>
+                <span><strong>知行資料室</strong><small>DATA STUDIO</small></span>
+            </a>
+            <div class="topbar-right">
+                <span class="service-indicator" id="service-status"><span class="status-dot"></span>連線檢查中</span>
+                <div class="account" id="account">
+                    <span class="account-name" id="account-name">訪客模式</span>
+                    <a class="button button-dark button-small" id="login-link" href="/api/auth/google/login">Google 登入 <span aria-hidden="true">↗</span></a>
+                    <button class="button button-quiet button-small hidden" id="logout-button" type="button">登出</button>
+                </div>
             </div>
-            <div class="status" id="service-status">檢查服務中...</div>
         </header>
 
-        <section class="grid">
-            <article class="panel">
-                <div class="panel-heading">
-                    <span class="number">01</span>
-                    <div><h2>服務資訊</h2><p>確認 API 是否正常運作</p></div>
+        <main>
+            <section class="hero">
+                <div class="hero-copy">
+                    <p class="eyebrow"><span class="eyebrow-line"></span> FASTAPI · POSTGRESQL · YOUR DATA</p>
+                    <h1>讓資料，<br><em>開始說話。</em></h1>
+                    <p class="hero-description">從分類探索資料庫內容，並在登入後管理筆記。這裡是 API 與資料之間的清晰入口。</p>
+                    <a class="text-link" href="#explore">開始探索 <span aria-hidden="true">↓</span></a>
                 </div>
-                <div class="actions">
-                    <button type="button" id="health-button">健康檢查</button>
-                    <button type="button" class="secondary" id="version-button">取得版本</button>
+                <div class="hero-art" aria-label="資料節點視覺圖" role="img">
+                    <div class="orbit orbit-one"></div>
+                    <div class="orbit orbit-two"></div>
+                    <div class="orbit orbit-three"></div>
+                    <div class="orbit-center"><span>DATA<br>IN MOTION</span></div>
+                    <span class="orbit-node node-one"></span>
+                    <span class="orbit-node node-two"></span>
+                    <span class="orbit-node node-three"></span>
+                    <span class="orbit-node node-four"></span>
+                    <span class="art-caption">一個 API，連結多種視角</span>
                 </div>
-                <pre id="service-result" class="result">尚未執行</pre>
-            </article>
+                <div class="hero-index"><span>01</span> / 03</div>
+            </section>
 
-            <article class="panel">
-                <div class="panel-heading">
-                    <span class="number">02</span>
-                    <div><h2>建立商品</h2><p>測試 POST /api/items</p></div>
-                </div>
-                <form id="item-form">
-                    <label>商品名稱<input name="name" required placeholder="例如：機械鍵盤"></label>
-                    <label>價格<input name="price" required type="number" min="0" step="0.01" placeholder="1990"></label>
-                    <button type="submit">送出商品</button>
-                </form>
-                <pre id="item-result" class="result">等待送出</pre>
-            </article>
-
-            <article class="panel panel-wide">
-                <div class="panel-heading">
-                    <span class="number">03</span>
-                    <div><h2>查詢筆記</h2><p>從 PostgreSQL 取得指定 ID 的資料</p></div>
-                </div>
-                <form id="note-form" class="note-form">
-                    <label>筆記 ID<input name="noteId" required type="number" min="1" placeholder="1"></label>
-                    <button type="submit">查詢筆記</button>
-                </form>
-                <pre id="note-result" class="result">尚未查詢</pre>
-            </article>
-
-            <!-- 新增第 04 塊：展示第七週動態子選單 -->
-            <article class="panel panel-wide">
-                <div class="panel-heading">
-                    <span class="number">04</span>
-                    <div><h2>會員專屬子選單</h2><p>由登入者 profile.id 動態取得</p></div>
-                </div>
-                <div id="subclass-menu" style="margin-top: 10px;">
-                    <div id="subclass-buttons" class="actions">
-                        <p style="color: #666;">載入選單中...</p>
+            <section class="section explore-section" id="explore">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">DISCOVER</p>
+                        <h2>探索資料分類</h2>
                     </div>
-                    <pre id="subclass-result" class="result">請點選上方按鈕查看分類詳情</pre>
+                    <p class="section-note">選擇一個分類，查看它所連結的資料。</p>
                 </div>
-            </article>
-        </section>
-    </main>
+                <div class="explore-layout">
+                    <div class="category-column">
+                        <div class="subheading">
+                            <span class="step-number">A</span>
+                            <div><h3>主分類</h3><p>公開分類目錄</p></div>
+                        </div>
+                        <div class="category-list" id="root-categories" aria-live="polite">
+                            <p class="loading-message">正在載入分類…</p>
+                        </div>
+                        <div class="subclass-box">
+                            <div class="subheading subheading-compact">
+                                <span class="step-number">B</span>
+                                <div><h3>會員子分類</h3><p>登入後依主分類 ID 查詢</p></div>
+                            </div>
+                            <form id="subclass-form" class="inline-form">
+                                <label class="sr-only" for="parent-id">主分類 ID</label>
+                                <input id="parent-id" name="parentId" type="number" min="0" value="0" required>
+                                <button class="button button-outline" type="submit">查詢 <span aria-hidden="true">→</span></button>
+                            </form>
+                            <div class="subclass-results" id="subclass-results" aria-live="polite">登入後即可查詢會員子分類。</div>
+                        </div>
+                    </div>
+                    <div class="data-column">
+                        <div class="data-panel">
+                            <div class="data-panel-heading">
+                                <div>
+                                    <span class="eyebrow">CONNECTED RECORDS</span>
+                                    <h3 id="objects-heading">選取分類以查看資料</h3>
+                                </div>
+                                <span class="record-count" id="record-count">— 筆資料</span>
+                            </div>
+                            <div class="object-list" id="object-list" aria-live="polite">
+                                <div class="empty-state"><span class="empty-icon">⌕</span><p>資料會顯示在這裡</p><small>從左側選擇一個主分類開始</small></div>
+                            </div>
+                            <aside class="detail-panel hidden" id="object-detail" aria-live="polite">
+                                <div class="detail-heading"><h4>資料明細</h4><button class="icon-button" id="close-detail" type="button" aria-label="關閉明細">×</button></div>
+                                <dl id="detail-fields"></dl>
+                            </aside>
+                        </div>
+                        <p class="data-footnote"><span class="status-dot status-dot-green"></span> 公開資料透過唯讀 API 取得</p>
+                    </div>
+                </div>
+            </section>
 
-    <script>
-        const result = (id, value) => {
-            document.getElementById(id).textContent = typeof value === "string"
-                ? value : JSON.stringify(value, null, 2);
-        };
+            <section class="section notes-section" id="notes">
+                <div class="section-heading">
+                    <div>
+                        <p class="eyebrow">YOUR WORKSPACE</p>
+                        <h2>筆記工作區</h2>
+                    </div>
+                    <p class="section-note">登入後即可新增、編輯與整理筆記。</p>
+                </div>
+                <div class="notes-layout">
+                    <div class="notes-list-panel">
+                        <div class="notes-list-heading">
+                            <h3>筆記清單</h3>
+                            <button class="button button-quiet button-small" id="refresh-notes" type="button">重新整理 <span aria-hidden="true">↻</span></button>
+                        </div>
+                        <div class="notes-list" id="notes-list" aria-live="polite">
+                            <div class="empty-notes"><span>✳</span><p>登入以查看你的筆記</p></div>
+                        </div>
+                    </div>
+                    <form class="note-editor" id="note-form">
+                        <div class="editor-heading">
+                            <div><span class="eyebrow">NOTE EDITOR</span><h3 id="editor-title">寫下一則新筆記</h3></div>
+                            <span class="editor-mark" aria-hidden="true">✳</span>
+                        </div>
+                        <input type="hidden" name="noteId" id="note-id">
+                        <label for="note-title">標題</label>
+                        <input id="note-title" name="title" type="text" maxlength="100" placeholder="為這則筆記取個名字" required>
+                        <label for="note-content">內容 <span class="optional">選填</span></label>
+                        <textarea id="note-content" name="content" rows="7" placeholder="記下想法、觀察或待辦事項…"></textarea>
+                        <div class="editor-actions">
+                            <button class="button button-dark" id="save-note" type="submit">儲存筆記 <span aria-hidden="true">→</span></button>
+                            <button class="button button-quiet hidden" id="cancel-edit" type="button">取消編輯</button>
+                        </div>
+                        <p class="form-message" id="note-message" role="status"></p>
+                    </form>
+                </div>
+            </section>
 
-        async function request(url, options) {
-            const response = await fetch(url, options);
-            const body = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(body.detail || `HTTP ${response.status}`);
-            return body;
-        }
+            <section class="service-strip" aria-label="服務狀態">
+                <div><span class="service-icon">↗</span><span><strong>API 狀態</strong><small id="api-health-label">正在確認服務狀態</small></span></div>
+                <div><span class="service-icon">⌘</span><span><strong>API 版本</strong><small id="api-version-label">—</small></span></div>
+                <a href="/api/docs" target="_blank" rel="noreferrer">開啟 API 文件 <span aria-hidden="true">↗</span></a>
+            </section>
+        </main>
 
-        async function checkHealth() {
-            try {
-                const data = await request("api/health");
-                result("service-result", data);
-                document.getElementById("service-status").textContent = "● 服務正常";
-                document.getElementById("service-status").classList.add("online");
-            } catch (error) {
-                result("service-result", `錯誤：${error.message}`);
-                document.getElementById("service-status").textContent = "● 服務異常";
-            }
-        }
-
-        document.getElementById("health-button").addEventListener("click", checkHealth);
-        document.getElementById("version-button").addEventListener("click", async () => {
-            try { result("service-result", await request("api/version")); }
-            catch (error) { result("service-result", `錯誤：${error.message}`); }
-        });
-
-        document.getElementById("item-form").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const form = new FormData(event.target);
-            try {
-                result("item-result", await request("api/items", {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ name: form.get("name"), price: Number(form.get("price")) })
-                }));
-            } catch (error) { result("item-result", `錯誤：${error.message}`); }
-        });
-
-        document.getElementById("note-form").addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const noteId = new FormData(event.target).get("noteId");
-            try { result("note-result", await request(`api/notes/${noteId}`)); }
-            catch (error) { result("note-result", `錯誤：${error.message}`); }
-        });
-
-        checkHealth();
-        // ===== 第七週：依登入者會員 ID 動態載入選單 =====
-        async function loadUserSubclasses() {
-            const menuButtons = document.getElementById("subclass-buttons");
-            try {
-                const meRes = await fetch("api/auth/me", { credentials: "same-origin" });
-
-                if (!meRes.ok) {
-                    menuButtons.textContent = "尚未登入，無法取得專屬選單";
-                    return;
-                }
-                const profile = await meRes.json();
-                
-                if (profile && profile.id) {
-                    console.log("登入成功，會員 ID 為:", profile.id);
-                    const subRes = await fetch(`api/subclass/pcid/${profile.id}`, { credentials: "same-origin" });
-                    if (!subRes.ok) {
-                        throw new Error(`子選單載入失敗：HTTP ${subRes.status}`);
-                    }
-                    const subClasses = await subRes.json();
-                    console.log("動態取得之子選單項目:", subClasses);
-
-                    menuButtons.replaceChildren();
-                    if (subClasses.length === 0) {
-                        menuButtons.textContent = "此身分目前無子選單項目";
-                    } else {
-                        subClasses.forEach(item => {
-                            const button = document.createElement("button");
-                            button.type = "button";
-                            button.className = "secondary";
-                            button.style.marginRight = "8px";
-                            button.style.marginBottom = "8px";
-                            button.textContent = item.name || item.child_name || `CID: ${item.cid}`;
-                            button.addEventListener("click", () => showSubclassDetail(item));
-                            menuButtons.append(button);
-                        });
-                    }
-                } else {
-                    menuButtons.textContent = "無法取得登入者會員 ID";
-                }
-            } catch (err) {
-                console.error("載入會員選單失敗:", err);
-                menuButtons.textContent = `載入會員選單失敗：${err.message}`;
-            }
-        }
-
-        // 點擊子選單按鈕時觸發的動作
-        function showSubclassDetail(item) {
-            const resultBox = document.getElementById("subclass-result");
-            if (resultBox) {
-                resultBox.textContent = JSON.stringify(item, null, 2);
-            }
-        }
-
-        loadUserSubclasses();
-    </script>
+        <footer class="footer"><a class="brand brand-footer" href="/"><span class="brand-mark" aria-hidden="true">知</span><strong>知行資料室</strong></a><span>以清晰的介面，連結你的資料。</span><span>FASTAPI / POSTGRESQL</span></footer>
+    </div>
+    <script src="/static/app.js" defer></script>
 </body>
 </html>

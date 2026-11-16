@@ -6,12 +6,13 @@ from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
-from app.api import views
 from starlette.middleware.sessions import SessionMiddleware
-from app.routers import auth  # 引入剛才建立的 auth 路由
 
-# 引入 W04 的 SQLAlchemy 資料庫連線核心與筆記路由模組
-from app.api import notes
+# 引入各週建立的路由模組
+from app.routers import auth
+from app.api import notes, views
+from app.api.subclass import public_router, member_router  # W08 引入剛才建立的 subclass 路由
+
 from app.core.database import Base, engine
 
 # 1. 讀取 .env 設定檔與資料庫連線字串
@@ -33,11 +34,6 @@ SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "fallback-session-key-rando
 # 掛載 Session 中介軟體（必須掛在 app 最前面，以支援 OAuth state 驗證）
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET_KEY)
 
-# 掛載認證路由
-app.include_router(auth.router)
-
-api_router = APIRouter(prefix="/api")
-
 # 取得專案根目錄下的 webui 資料夾絕對路徑
 BASE_DIR = Path(__file__).resolve().parent.parent
 PUBLIC_DIR = BASE_DIR / "webui"
@@ -46,22 +42,18 @@ PUBLIC_DIR = BASE_DIR / "webui"
 if PUBLIC_DIR.exists():
   app.mount("/static", StaticFiles(directory=str(PUBLIC_DIR)), name="static")
 
-
 @app.get("/")
 async def serve_index():
   return FileResponse(PUBLIC_DIR / "index.html")
-
 
 # --- 基礎健康檢查與版本端點 ---
 @app.get("/api/health")
 def health_check():
   return {"status": "ok"}
 
-
 @app.get("/api/version")
 def get_version():
   return {"version": "0.1.0"}
-
 
 # --- 自訂 Swagger UI（支援反向代理相對路徑） ---
 @app.get("/api/docs", include_in_schema=False)
@@ -72,12 +64,20 @@ def swagger_ui():
       title=app.title + " - Swagger UI",
   )
 
-
 # --- 掛載路由 ---
-# 1. 掛載剛才寫好的 W04 筆記 CRUD 路由 (/api/notes)
+# 掛載 W06/W07 認證路由
+app.include_router(auth.router)
+
+# 掛載 W04 筆記 CRUD 路由 
 app.include_router(notes.router)
 
-# 2. 掛載一般 API 路由
-app.include_router(api_router)
-
+# 掛載 W05 Database Views 路由
 app.include_router(views.router)
+
+# 掛載 W08 模組化分類目錄路由 (Reuse)
+app.include_router(public_router)
+app.include_router(member_router)
+
+# 掛載空的一般 API 路由（備用）
+api_router = APIRouter(prefix="/api")
+app.include_router(api_router)
