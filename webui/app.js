@@ -22,7 +22,7 @@ async function request(path, options = {}) {
     }
     if (!response.ok) {
         const detail = body && typeof body === "object"
-            ? body.detail
+            ? (body.error?.message ?? body.detail)
             : (typeof body === "string" && !body.trimStart().startsWith("<") ? body : "");
         throw Object.assign(new Error(detail || `HTTP ${response.status}`), { status: response.status });
     }

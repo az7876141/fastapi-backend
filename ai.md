@@ -32,3 +32,48 @@ VIEW 只是儲存在資料庫裡的查詢定義，不是快取，查詢時 Postg
 - **驗證 VIEW 有生效**：改用 VIEW 前，`department=CS&keyword=Web` 的 `total` 是 3（含停用的「舊版 Web 設計」），改用後變成 2，`keyword=停開` 變成 0，也多了 `department_name` 欄位。
 - **不盲信「VIEW 比較快」**：用 `EXPLAIN` 實測發現 table 和 VIEW 幾乎一樣快；加 index 後用 `code` 查單筆，從 `Seq Scan` 約 7.4 ms（讀 944 頁）降到 `Index Scan` 約 0.055 ms（讀 4 頁）。同時也看到 `ILIKE '%關鍵字%'` 掃全表要 44 ms，而且前面有 `%` 時一般 B-tree index 幫不上忙。
 - **看懂 EXPLAIN 輸出**：第一次執行會多出 `Planning: Buffers` 兩行（規劃器第一次讀系統目錄），第二次才是穩定數字；也注意到 `actual rows=2` 和預估的 4428 差很多，才發現測資的條件組合幾乎沒有重疊，不能代表真實情況。
+
+
+# W10 AI 學習心得
+
+本週替 FastAPI 加上統一錯誤格式（Exception Handler）、每個請求的 Logging Middleware，並用 `BackgroundTasks` 在回應送出後以 psycopg `AsyncConnection` 非同步寫入 PostgreSQL 的 `api_sessions` 與 `api_logs`。以下結果都是我在本機實測的：`/courses/1`、`/courses/0`、`/courses/abc`、`/courses/999` 分別得到 200、404、422、500，並在資料庫記成 INFO、WARNING、WARNING、ERROR。
+
+## 1. Middleware 與 Exception Handler 有何差異？
+
+Exception Handler 只在「發生例外」時被呼叫，工作是把各種錯誤（`HTTPException`、參數驗證失敗、未預期的例外）轉成同一種 JSON：`{"success": false, "error": {"code", "message"}, "request_id"}`。Middleware 則是每個請求進來和回應出去都會經過，不管成功或失敗，所以適合做每個請求都要做的事：產生 request_id、計時、記錄狀態碼。兩者分工是 Handler 負責「錯誤長什麼樣子」，Middleware 負責「追蹤每一個請求」。我的實作中 Handler 會把 `error_code`、`error_message` 放進 `request.state`，Middleware 最後再讀出來寫進 log，兩者靠這個串起來。
+
+## 2. 為何需要 Request ID 與 Session ID 兩種識別碼？
+
+Request ID 識別「單一一次 HTTP 請求」，每次都不同，用來對照使用者回報的錯誤和 log（回應 header 有 `X-Request-ID`，錯誤 JSON 也帶 `request_id`）。Session ID 識別「一位使用者的一段使用期間」，同一個 session 底下會有很多請求，所以 `api_sessions` 對 `api_logs` 是 1:N。只有 Request ID 看不出一個人做了哪些連續操作；只有 Session ID 又分不出同一個 session 內是哪一次請求出問題。目前我的 `session_id` 還是 NULL（尚未整合 Session 機制），所以查到的 log 都是匿名請求。
+
+## 3. `async def` 與 BackgroundTasks 有何不同？
+
+`async def` 是讓函式在等待 I/O（例如資料庫回覆）時把執行權讓出去，讓同一個進程可以先處理別的請求；但它仍然屬於這次請求的流程，如果在 Middleware 裡直接 `await save_log()`，回應就得等資料庫寫完才能送出。BackgroundTasks 是改變「什麼時候做」：回應先送給 Client，之後才執行 `save_log`。所以 `async` 解決的是等待時不浪費資源，BackgroundTasks 解決的是不讓 Log 寫入拖慢回應。非同步也不等於平行執行。
+
+## 4. BackgroundTasks 是否保證 Log 一定成功寫入？
+
+不保證。BackgroundTasks 跑在同一個應用程式進程裡，沒有持久化的佇列，也沒有重試。如果回應送出後、寫入完成前進程被關掉或當掉（例如 `--reload` 重啟、部署、當機），這筆 log 就消失了。我的 `save_log` 為了不影響 API，把所有例外都 `try/except` 吞掉，只用 `logger.exception` 印出來，所以資料庫寫入失敗時也不會有 log。一般除錯用的 log 可以接受這個風險，但如果是資安稽核紀錄，應該用 Message Queue 加獨立 Worker，或和業務資料放在同一個 transaction 提交。
+
+## 5. 為何不應記錄 JWT、Cookie 與 Password？
+
+因為 log 通常比正式資料更多人看得到（維運、除錯、備份、log 平台），保護也比較鬆。JWT、Session Cookie 只要被拿到，在有效期間內就能直接冒用使用者身分，不需要知道密碼；Password 被記錄則是明文洩漏，而且使用者常常在多個服務用同一組。所以我的 log 只存 method、path、status_code、耗時、error_code 等必要欄位，不存 Request Body 和 Authorization header，也不把 Traceback 回給 Client。另外 `path` 也要小心：如果網址的 query string 帶了 token，那也會洩漏，我目前只記 `request.url.path`，不含 query。
+
+## 6. 如果 PostgreSQL 暫時無法連線，API 與 Logging 各會發生什麼情況？
+
+要看那支 API 本身需不需要資料庫。需要資料庫的 API（例如查課程）會失敗，由 Exception Handler 回 500 `INTERNAL_ERROR` 的統一格式，真正的連線錯誤只留在伺服器 log。不需要資料庫的 API（例如 `/api/health`、我的測試 endpoint）仍然可以正常回應。Logging 這邊，因為 `save_log` 在回應送出之後才執行，而且被 `try/except` 包住，連線失敗只會在終端機印出 `Failed to save API log`，不會讓已經完成的回應失敗，但這段期間的 log 會遺失，因為沒有重試。另外每次寫 log 都重新建立連線，資料庫變慢時也會累積背景工作，正式系統應該改用 Connection Pool。
+
+## 7. AI 產生的 Logging 程式碼有哪些潛在資安問題？
+
+- **敏感資料外洩**：AI 很容易順手把整個 Request Body、Header 或例外訊息寫進 log，可能含密碼、token、SQL 錯誤細節；500 錯誤如果直接回傳例外字串，還會把內部資訊給 Client。
+- **Log Injection**：使用者可在網址或內容放入換行或控制字元，偽造假的 log 行；所以只記必要欄位，不直接記錄完整輸入，並限制長度。
+- **Session 被冒用**：Session ID 不等於身分驗證，若直接相信 Client 傳來的值，別人可以偽造或冒用；必須由 Server 產生並驗證簽章、設定過期。
+- **Log 本身的保存與存取**：沒有保存期限、沒有存取權限控管，資料庫會無限成長，也會變成被攻擊的目標；`dev_user` 對 `api_logs` 我只給 `INSERT`，不給讀取。
+- **可靠性**：BackgroundTasks 可能遺失 log，且 AI 範例直接設定 `response.background` 會覆蓋 endpoint 原本的背景工作。
+
+本週我自己發現並修正的問題：
+- **講義的資料表少了欄位**：3.2 的 `api_logs` 沒有 `request_id`、`level`、`duration_ms`、`error_code`，但程式會寫入這四欄，照做會出錯，所以建表時補上。
+- **request_id 尚不存在**：Exception Handler 若直接讀 `request.state.request_id`，在 Middleware 設定它之前會當掉，我改成 `getattr(..., None)`。
+- **前端讀不到錯誤訊息**：統一格式後 `detail` 欄位不見了，`webui/app.js` 要改讀 `error.message`，不然只會顯示「HTTP 404」。
+- **psql 操作**：在 psql 內不能再打 `psql -U ... -f`，要用 `\i`；提示字元 `-#` 表示上一句 SQL 還沒結束，要先 `\r` 清掉。
+- **時間精度**：耗時用 `round(..., 2)` 對應資料表 `NUMERIC(10,2)`。
+- **用 SQL 驗證**：統計發現 `/api/root` 平均 217 ms 最慢（真的查資料庫）；`/courses/999` 要 23 ms，比其他錯誤慢，因為要產生並印出完整 Traceback。

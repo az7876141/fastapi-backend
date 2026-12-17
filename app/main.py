@@ -16,6 +16,17 @@ from app.api.subclass import public_router, member_router  # W08 引入剛才建
 from app.core.database import Base, engine
 from app.api import courses #W9
 
+#w10
+import logging
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+import time
+import uuid
+from fastapi import BackgroundTasks
+from app.logging_db import save_log
+
 # 1. 讀取 .env 設定檔與資料庫連線字串
 load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -28,6 +39,90 @@ app = FastAPI(
     docs_url=None,  # 停用預設的 /docs，改用下方自訂的相對路徑 Swagger UI
     openapi_url="/api/openapi.json",  # 讓 API 規格文件統一在 /api 底下
 )
+
+logger = logging.getLogger("api")
+
+
+def error_response(request, status, code, message):
+  request.state.error_code = code
+  request.state.error_message = message
+  request_id = getattr(request.state, "request_id", None)
+
+  return JSONResponse(
+    status_code=status,
+    content={
+      "success": False,
+      "error": {
+        "code": code,
+        "message": message
+      },
+      "request_id": str(request_id) if request_id else None
+    }
+  )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(request: Request, exc):
+  return error_response(request, exc.status_code, f"HTTP_{exc.status_code}", str(exc.detail))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc):
+  return error_response(request, 422, "VALIDATION_ERROR", "請求參數驗證失敗")
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, exc):
+  logger.error(
+    "Unhandled error: request_id=%s",
+    getattr(request.state, "request_id", "unknown"),
+    exc_info=(type(exc), exc, exc.__traceback__)
+  )
+  return error_response(request, 500, "INTERNAL_ERROR", "伺服器內部錯誤")
+
+@app.middleware("http")
+async def logging_middleware(request: Request, call_next):
+  start = time.perf_counter()
+
+  request.state.request_id = uuid.uuid4()
+  request.state.error_code = None
+  request.state.error_message = None
+  # 目前先示範匿名請求，之後登入整合時再從 Session 取得
+  request.state.session_id = None
+
+  try:
+    response = await call_next(request)
+  except Exception:
+    logger.exception("Request failed: %s", request.state.request_id)
+    response = error_response(request, 500, "INTERNAL_ERROR", "伺服器內部錯誤")
+
+  duration = round((time.perf_counter() - start) * 1000, 2)
+  status = response.status_code
+
+  level = (
+    "ERROR" if status >= 500
+    else "WARNING" if status >= 400
+    else "INFO"
+  )
+
+  log_data = {
+    "session_id": request.state.session_id,
+    "request_id": request.state.request_id,
+    "level": level,
+    "method": request.method,
+    "path": request.url.path,
+    "status_code": status,
+    "duration_ms": duration,
+    "error_code": request.state.error_code,
+    "message": request.state.error_message
+  }
+
+  tasks = BackgroundTasks()
+  tasks.add_task(save_log, log_data)
+  response.background = tasks
+
+  response.headers["X-Request-ID"] = str(request.state.request_id)
+  return response
 
 # 讀取 Session 密鑰
 SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "fallback-session-key-random")
@@ -55,6 +150,14 @@ def health_check():
 @app.get("/api/version")
 def get_version():
   return {"version": "0.1.0"}
+
+@app.get("/courses/{course_id}")
+async def get_course(course_id: int):
+  if course_id == 0:
+    raise HTTPException(status_code=404, detail="Course not found")
+  if course_id == 999:
+    raise RuntimeError("Simulated server failure")
+  return {"id": course_id, "name": "Web Programming"}
 
 # --- 自訂 Swagger UI（支援反向代理相對路徑） ---
 @app.get("/api/docs", include_in_schema=False)
