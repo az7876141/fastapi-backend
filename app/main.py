@@ -14,6 +14,7 @@ from app.api import notes, views
 from app.api.subclass import public_router, member_router  # W08 引入剛才建立的 subclass 路由
 
 from app.core.database import Base, engine
+from app.api import courses #W9
 
 # 1. 讀取 .env 設定檔與資料庫連線字串
 load_dotenv()
@@ -77,6 +78,9 @@ app.include_router(views.router)
 # 掛載 W08 模組化分類目錄路由 (Reuse)
 app.include_router(public_router)
 app.include_router(member_router)
+
+# 掛載 W09 課程分頁查詢路由
+app.include_router(courses.router)
 
 # 掛載空的一般 API 路由（備用）
 api_router = APIRouter(prefix="/api")
