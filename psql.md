@@ -1280,6 +1280,14 @@ callback URL 直接在瀏覽器開啟時沒有 Google 返回的有效 state/code
 - 不要把 `.env`、OAuth secrets、JWT、cookie 值或帶 authorization code 的完整 callback URL commit 到 Git、issue 或文件。
 - 執行 `psql/createtables.sql` 前先修復目前檔尾未完成的 `SELECT *`。此腳本前段會 `DROP TABLE IF EXISTS notes`，正式 DB 請採非破壞性的 migration 或只執行需要的 member/GRANT SQL。
 
+
+### 學習心得
+W06 用 Google OIDC 登入後，由 FastAPI 簽發自己的 JWT 放進 HttpOnly cookie，`/api/auth/me` 再用 JWT 裡的 `sub`（本系統 `member.id`）查資料庫回傳登入者資料。我學到 Google 的 `sub` 和我們的 `member.id` 是兩回事：會員要用 `google_sub` 當唯一鍵做 `INSERT ... ON CONFLICT DO UPDATE`，不能用 email，而且 `email_verified` 必須是 true 才接受。
+
+除錯過程花最多時間在 callback。先是 `/api/auth/callback/` 回 404，因為實際路徑是 `/api/auth/google/callback`；接著 Google 回報 request invalid，原因是 `.env` 的 `GOOGLE_REDIRECT_URI` 結尾多了一個 `/`，而 redirect URI 必須和 Google Console 登記的逐字相同，連尾端斜線都算。我也搞懂了直接在網址列打開 callback 一定失敗，因為沒有 login 流程產生的 state 和 code，必須從 `/google/login` 重新開始測。
+
+最後 callback 回 500，檢查後發現 `dev_user` 對 `member` 沒有 `INSERT`、`SELECT` 權限，也沒有 `member_id_seq` 的權限，跟 W4 遇過的 sequence 權限是同一類問題；而且只改 `createtables.sql` 不會改到已存在的資料庫，必須用 owner 實際執行 `GRANT`。另一個修正是把驗證拆成「先驗 JWT、再查資料庫」，這樣沒登入的請求在資料庫掛掉時也會回 401，而不是 500。過程中我曾把 Google client secret 貼進對話，也因此學到要去 Console 輪替 secret，`.env`、JWT、cookie 都不能 commit 或寫進文件。
+
 ---
 
 ## W7：EER Model and AI Gen Data {#EER}
@@ -1479,6 +1487,14 @@ GRANT SELECT ON TABLE public.eer_subclass TO dev_user;
 ```
 
 要注意，Google 的使用者識別值（例如 Google ID／sub）不一定等於你們系統的 member.id。若 API 回應沒有 id，前端會顯示「登入資料缺少有效會員識別碼」，也無法用這個 ID 載入選單。
+
+
+### 學習心得
+W07 把大學教務系統照 EER 設計成 `academic_eer` schema：`member`、`course`、`section` 等都繼承 `object`，`faculty`、`staff`、`student` 再繼承 `member`，子類別的主鍵同時是指向父類別 `oid` 的外鍵。大量測資交給 Codex 產生 `vdata.sql`，跑完有 5 個系、600 門課、1,133 個開課班、750 位學生、50 位老師和 10 位職員。
+
+AI 產生的東西不能直接相信。Codex 沒有之前 Copilot 的對話紀錄，給的指令連到 `academic_eer_demo`，我要自己改成 `fastapi_dev`；執行 `academic_EER.sql` 時又出現 `character with byte sequence 0x96 0xe9 in encoding "BIG5"`，因為 psql 把 UTF-8 檔案當成 BIG5 讀，在檔案裡加上 `\encoding UTF8` 才解決。逐筆檢查資料時還發現所有學號都是 `s115` 開頭，不符合入學年度，於是寫了 `UPDATE` 用 `admission_year` 加上原本學號的後 6 碼重新組成學號，先用註解掉的 `SELECT` 預覽結果再執行。
+
+AI 預設會寫 `INNER JOIN`，但我習慣在 `FROM` 列出所有資料表別名、在 `WHERE` 寫 `T1.PK = T2.FK` 的寫法，對照 EER 圖比較好理解，所以請 AI 把 `test.sql` 改寫成這種風格。最後在 `public` 建立 VIEW `eer_subclass` 讀 `academic_eer` 的資料，只把 VIEW 授權給 `dev_user`。串接前端時發現首頁的 `pcid` 寫死成 4，`/auth/me` 也沒有回傳 `id`，改成後端回傳 `member.id`、前端用 `profile.id` 呼叫 `/subclass/pcid/{id}` 後，登入的人才看得到自己的選單。
 
 ---
 
@@ -1823,6 +1839,14 @@ def read_subclasses_by_pcid(
 
     return get_subclasses_by_pcid(connection, id, "cid")
 ```
+
+
+### 學習心得
+W08 主要理解 PostgreSQL 的 Schema 是同一個資料庫裡的命名空間，不是另一個資料庫，`public.member` 和 `academic_eer.member` 可以同時存在。沒寫 schema 名稱時，PostgreSQL 會依 `search_path` 的順序去找，而 `SET search_path` 只影響目前的連線。所以建 VIEW 或查資料時，沒有加 schema 前綴就容易出現 `relation ... does not exist` 或查到另一個 schema 的同名表，明確寫出 `academic_eer.class` 最保險。
+
+接著幫 `eer_subclass` 加上物件數量 `n`，讓前端知道哪些目錄裡面有東西可以點。這裡要用 `LEFT JOIN co` 加 `GROUP BY` 計數，否則沒有物件的分類（`n = 0`）會整筆消失。改 VIEW 欄位時 `CREATE OR REPLACE VIEW` 會失敗，必須先 `DROP VIEW` 再重建，而重建後要記得重新 `GRANT SELECT` 給 `dev_user`；改函式參數名稱也一樣，要先 `DROP FUNCTION`。另外 `insertClass` 原本寫 `ON CONFLICT ON CONSTRAINT pk_inheritance`，實際主鍵名稱不同就會出錯，改成 `ON CONFLICT (pcid, ccid)` 就不用依賴約束名稱。
+
+API 方面，新增不用登入的 `/api/root`（`pcid = 0`，依 `n` 排序），而 `/subclass/pcid/{id}` 仍需要登入（依 `cid` 排序），以及用 `eer_co` 查某個目錄底下物件的 `/api/root/co/{cid}`。兩支 API 只差在排序方式，所以把查詢抽成共用的 `get_subclasses_by_pcid`，加一個 `order_by` 參數。因為欄位名稱不能用 `%s` 參數化，這裡用 `Literal["cid", "n"]` 限制只能傳這兩個值，再用 `sql.Identifier` 組進 `ORDER BY`，避免 SQL Injection。
 
 ---
 
@@ -4012,6 +4036,13 @@ API 程式與 PostgreSQL 資料應分別備份；容器映像不包含外部資�
 ### 本文件驗證範圍
 
 內容依目前 `app/main.py`、資料庫連線、OAuth、middleware、requirements 與 SQL 檔案整理，並參考上述官方文件。此工作環境未找到 Docker CLI，因此尚未實際 build 或啟動容器；完成文件中的程式修改與設定後，請依第 10、11 節逐項驗證。
+
+### 學習心得
+W11 我在實體 Windows 11 上安裝 WSL 2 與 Docker Desktop（Per-user、WSL 2 backend，不啟用 Windows Containers），確認 `docker version` 同時有 Client 與 Server、`hello-world` 能執行。這週最大的收穫是理解 Dockerfile → Image → Container 的關係，以及容器是一台「乾淨的 Linux」：本機 venv、`C:\` 路徑、`localhost` 在容器裡都不成立。
+
+搬進容器前先修了兩個本機看不出來的問題：`requirements.txt` 少了 SQLAlchemy、psycopg、Authlib、PyJWT 等套件，而且是 UTF-16 編碼，我用 venv 的 `pip freeze` 以 ASCII 重新產生；`main.py` 的網頁目錄改成可由 `PUBLIC_DIRECTORY` 環境變數覆寫。我的專案和講義不同，webui 在專案內、也沒有 `root_path`，所以 compose 掛載來源是 `./webui`。Dockerfile 改用 `python:3.10-slim` 配合本機 Python 版本，`--loop asyncio` 取代 Windows 專用的 selector loop，並以非 root 的 `api` 帳號執行；另外補上 `.dockerignore` 排除 `.env`、`venv`，`.env.docker` 把資料庫主機改成 `host.docker.internal`，compose 的 Port 綁 `127.0.0.1:7777` 只開給本機。中間踩到記事本把檔案存成 `Dockerfile.txt` 的坑。
+
+驗證分三層：`/api/health` 回 `{"status":"ok"}`、網頁與 Swagger 正常；用 `docker compose exec` 從容器內連線得到 `fastapi_dev`、`dev_user`，來源 IP 是 `127.0.0.1`，代表 Docker Desktop 把連線轉回本機，`pg_hba.conf` 不用改；最後 `api_logs` 查到 `/api/courses` 等新紀錄（108.96 ms），容器 log 也沒有寫入失敗。我也理解到 `/api/health` 不查資料庫，不能當成資料庫正常的證明，而映像檔不包含資料庫，資料仍要另外備份。細節整理在專案的 `ai.md`。
 
 ---
 

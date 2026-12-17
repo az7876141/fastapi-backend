@@ -77,3 +77,25 @@ Request ID 識別「單一一次 HTTP 請求」，每次都不同，用來對照
 - **psql 操作**：在 psql 內不能再打 `psql -U ... -f`，要用 `\i`；提示字元 `-#` 表示上一句 SQL 還沒結束，要先 `\r` 清掉。
 - **時間精度**：耗時用 `round(..., 2)` 對應資料表 `NUMERIC(10,2)`。
 - **用 SQL 驗證**：統計發現 `/api/root` 平均 217 ms 最慢（真的查資料庫）；`/courses/999` 要 23 ms，比其他錯誤慢，因為要產生並印出完整 Traceback。
+
+# W11 AI 學習心得
+
+本週把 FastAPI 包成 Docker 映像，用 `docker compose` 一鍵啟動，PostgreSQL 仍沿用 Windows 上原本的 `fastapi_dev`。我的電腦是實體 Windows 11，所以走 WSL 2 + Docker Desktop（Per-user、WSL 2 backend，不勾 Windows Containers）。以下結果都是我在本機實測的：`docker version` 同時有 Client 與 Server（`OS/Arch: linux/amd64`），`hello-world` 成功；容器啟動後 `/api/health` 回 `{"status":"ok"}`，網頁與 `/api/docs` 正常，`/api/courses` 查得到資料且花 108.96 ms，`api_logs` 也有寫入新紀錄。
+
+## 1. 為何不直接在 Windows 建立 Windows container？
+
+因為 Python／FastAPI 的世界幾乎都是 Linux：官方 `python:3.10-slim` 這類映像是 Linux，之後要部署的伺服器、雲端主機（講義的 Ubuntu VM）也都是 Linux，Linux 容器才能「換一台電腦照樣跑」。Windows container 只能跑在 Windows 主機上，等於把可攜性丟掉；映像也大很多（Windows 基底映像動輒好幾 GB，slim 版 Python 才一百多 MB）；很多套件和教學也只針對 Linux。安裝 Docker Desktop 時畫面也提醒 Windows Containers 有額外風險，需要 All-users 安裝才能用。所以在 Windows 上，正確做法是透過 WSL 2 跑 Linux 容器，而不是改用 Windows container。
+
+## 2. 本週 AI 產生的設定中，自己發現、修正或驗證了哪些問題？
+
+- **`requirements.txt` 不完整又是 UTF-16**：舊檔沒有 SQLAlchemy、psycopg、Authlib、PyJWT、itsdangerous、httpx，本機能跑只是因為 venv 裝過；容器只照檔案安裝，一定會 `ModuleNotFoundError`。而且之前用 PowerShell 5.1 的 `>` 存檔變成 UTF-16。我改用 `.\venv\Scripts\python -m pip freeze | Out-File -Encoding ascii requirements.txt` 重新產生。
+- **講義路徑和我的專案不同**：講義的 webui 在 `C:\code\web\webui`，我的在專案裡的 `webui/`，而且我的 `FastAPI(...)` 沒有 `root_path`，所以只把 `PUBLIC_DIR` 改成 `Path(os.getenv("PUBLIC_DIRECTORY", str(BASE_DIR / "webui")))`，compose 的掛載來源也是 `./webui` 而不是 `../webui`。
+- **Python 版本**：講義用 `python:3.14-slim`，但我的 venv 是 3.10，套件版本是在 3.10 下 freeze 的，所以改用 `python:3.10-slim`。
+- **Event loop**：`run.bat` 的 `selector_loop_factory` 是 Windows 才需要的，Linux 容器直接用 `--loop asyncio`，也不使用 `--reload`。
+- **`Dockerfile.txt`**：記事本自動加了副檔名，`docker build` 回 `open Dockerfile: no such file or directory`，改名後才成功。之後用 `notepad .dockerignore` 直接指定檔名建檔。
+- **`.dockerignore`**：第一次 build 時 `.dockerignore` 是 `2B`，代表 `.env` 也被當成建置材料送出去；雖然 Dockerfile 只 COPY `app` 和 `requirements.txt`，但還是補上 `.dockerignore` 排除 `.env`、`venv`、`.git`、`*.sql` 等。
+- **容器裡的 localhost**：`.env.docker` 的 `DATABASE_URL` 必須把 `localhost` 改成 `host.docker.internal`，否則容器會連到自己。`.gitignore` 的 `.env.*` 確保它不會被 commit。
+- **Port 綁定**：講義寫 `"7777:7777"` 會開放給整個區網，我改成 `"127.0.0.1:7777:7777"` 只讓本機連。
+- **`/api/health` 不代表資料庫正常**：所以另外用 `docker compose exec` 在容器裡直接連資料庫，得到 `('fastapi_dev', 'dev_user', IPv4Address('127.0.0.1'))`，再用 SQL 查 `api_logs` 確認有新紀錄，容器 log 也沒有寫入失敗訊息。
+- **兩個方向的來源 IP**：PostgreSQL 看到容器的連線來自 `127.0.0.1`（Docker Desktop 把 `host.docker.internal` 轉回本機），所以 `pg_hba.conf` 不用改；反過來，容器看到瀏覽器的請求來自 `172.18.0.1`，那是 Docker 為 compose 專案建立的虛擬網路閘道。如果是講義的 Ubuntu VM 架構，來源會是 VM 的區網 IP，就要改 `pg_hba.conf` 和防火牆。
+- **警告不等於錯誤**：容器 log 有 `AuthlibDeprecationWarning`（建議改用 httpx2），只是警告，不影響執行。

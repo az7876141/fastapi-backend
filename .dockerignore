@@ -1,0 +1,16 @@
+.git
+.vscode
+venv
+.venv
+**/__pycache__
+*.pyc
+.env
+.env.*
+*.log
+*.dump
+*.sql
+*.sql.gz
+psql
+psql.md
+ai.md
+run.bat

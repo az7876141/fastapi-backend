@@ -1,0 +1,33 @@
+name: fastapi-project
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: fastapi-project:1.0
+
+    env_file:
+      - path: .env.docker
+        format: raw
+
+    ports:
+      - "127.0.0.1:7777:7777"
+
+    volumes:
+      - type: bind
+        source: ./webui
+        target: /srv/webui
+        read_only: true
+        bind:
+          create_host_path: false
+
+    restart: unless-stopped
+    stop_grace_period: 15s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

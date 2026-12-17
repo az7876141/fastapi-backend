@@ -132,7 +132,7 @@ app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET_KEY)
 
 # 取得專案根目錄下的 webui 資料夾絕對路徑
 BASE_DIR = Path(__file__).resolve().parent.parent
-PUBLIC_DIR = BASE_DIR / "webui"
+PUBLIC_DIR = Path(os.getenv("PUBLIC_DIRECTORY", str(BASE_DIR / "webui")))
 
 # 掛載靜態資源與首頁
 if PUBLIC_DIR.exists():
