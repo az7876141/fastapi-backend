@@ -31,10 +31,22 @@ def get_note_by_id(note_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail=f"找不到 ID 為 {note_id} 的筆記")
     return note
 
+# W12：Authorization 檢查。有登入（401 已由 router 擋下）不代表能改別人的筆記。
+# 舊筆記 owner_id 為 NULL，視為共用筆記，任何登入者都可修改。
+def ensure_owner(note: Note, member: dict):
+    if note.owner_id is not None and note.owner_id != member["id"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="只能修改或刪除自己的筆記")
+
+
 # 3. 新增一筆筆記 (Create)
 @router.post("", response_model=NoteResponse, status_code=status.HTTP_201_CREATED)
-def create_note(note_in: NoteCreate, db: Session = Depends(get_db)):
-    new_note = Note(title=note_in.title, content=note_in.content)
+def create_note(
+    note_in: NoteCreate,
+    db: Session = Depends(get_db),
+    member: dict = Depends(get_current_member),
+):
+    # 記錄建立者，之後用來判斷能不能修改 / 刪除
+    new_note = Note(title=note_in.title, content=note_in.content, owner_id=member["id"])
     db.add(new_note)
     db.commit()
     db.refresh(new_note)
@@ -42,10 +54,16 @@ def create_note(note_in: NoteCreate, db: Session = Depends(get_db)):
 
 # 4. 修改筆記 (Update)
 @router.put("/{note_id}", response_model=NoteResponse)
-def update_note(note_id: int, note_in: NoteCreate, db: Session = Depends(get_db)):
+def update_note(
+    note_id: int,
+    note_in: NoteCreate,
+    db: Session = Depends(get_db),
+    member: dict = Depends(get_current_member),
+):
     note = db.query(Note).filter(Note.id == note_id).first()
     if not note:
         raise HTTPException(status_code=404, detail=f"找不到 ID 為 {note_id} 的筆記")
+    ensure_owner(note, member)
     
     note.title = note_in.title
     note.content = note_in.content
@@ -55,10 +73,15 @@ def update_note(note_id: int, note_in: NoteCreate, db: Session = Depends(get_db)
 
 # 5. 刪除筆記 (Delete)
 @router.delete("/{note_id}")
-def delete_note(note_id: int, db: Session = Depends(get_db)):
+def delete_note(
+    note_id: int,
+    db: Session = Depends(get_db),
+    member: dict = Depends(get_current_member),
+):
     note = db.query(Note).filter(Note.id == note_id).first()
     if not note:
         raise HTTPException(status_code=404, detail=f"找不到 ID 為 {note_id} 的筆記")
+    ensure_owner(note, member)
     
     db.delete(note)
     db.commit()

@@ -1,3 +1,85 @@
+# W01 AI 學習心得
+
+本週建立 FastAPI 專案骨架，在虛擬環境啟動 Uvicorn，於 Swagger UI（`/docs`）測試 `/health`、`/version` 與 `POST /items`（故意傳錯型別，看到 FastAPI 自動回 422），用 `pip freeze` 匯出 `requirements.txt`，請 AI 產生 `.gitignore` 與 `.env.example`，最後 commit 並 push 到 GitHub。
+
+- **PowerShell 不能執行 `.ps1`**：啟用虛擬環境時被執行原則擋下，AI 建議把使用者層級設成 `RemoteSigned`。這樣本機腳本可以執行，但從網路下載的腳本仍必須簽章或解除封鎖，不是直接把安全限制關掉。
+- **安裝 Git 後還是找不到指令**：安裝程式會寫入 `PATH`，但已開啟的 VS Code 終端機不會重新讀取，必須關掉所有 VS Code 視窗再重開才會生效。
+- **GitHub 推送失敗**：GitHub 建 repo 時多了一個 Initial commit，跟本機的歷史不相關，直接 push 會被拒絕。先 `git fetch origin`，再 `git merge origin/main --allow-unrelated-histories` 才推得上去。以後本機已經有 commit 時，GitHub 的 repo 應該保持完全空白。
+- **`.gitignore` 的例外寫法**：AI 產生的 `.gitignore` 會忽略 `.env`，但要用 `!.env.example` 把範例設定檔保留下來，別人 clone 後才知道要設定哪些變數，而真正的密碼不會上傳。
+
+# W02 AI 學習心得
+
+本週安裝 PostgreSQL，用 `psql` 手動建立 `notes` 資料表並塞入 3 筆資料，新增 `GET /notes/{note_id}` 查詢單筆筆記，並把資料庫密碼放在 `.env`。
+
+- **不要讓 API 直接用 `postgres` 連線**：`postgres` 是超級管理員，API 一旦有漏洞，整個資料庫都會受影響。所以另外建立 `dev_user`，只給 API 需要的權限，不用 `GRANT ALL`。
+- **建錯資料庫導致 `relation "notes" does not exist`**：`psql` 開啟時預設連到 `postgres` 資料庫，而不是 `.env` 指定的 `fastapi_dev`，資料表就建錯地方了。要先 `\c fastapi_dev`，確認提示字元是 `fastapi_dev=#` 再建表。
+- **有資料庫權限不代表能讀資料表**：只給 `dev_user` 資料庫層級的權限，查詢 `notes` 時仍然出現 `permission denied for table notes`，API 回 500。資料表要另外 `GRANT`，而且只給需要的動作（查詢就給 `SELECT`）。
+- **PowerShell 找不到 `psql`**：PostgreSQL 的 `bin` 目錄不在 `PATH` 裡，可以用完整路徑執行 `psql.exe`、用 SQL Shell (psql)，或在 VS Code 裝 SQLTools 直接執行 SQL。
+
+# W03 AI 學習心得
+
+本週讓 FastAPI 同時當網頁伺服器和 API 伺服器：用 `run.bat` 以本機 IP 啟動，所有 API 都放在 `/api/` 底下，靜態檔案只開放 `.html` 與 `.css`，最後透過學校反向代理（`/s學號/`）從外網測試。
+
+- **限制副檔名後首頁變成 403**：只允許 `.html`、`.css` 時，首頁 `/` 的路徑是空字串，也被當成不合法而擋掉，要另外放行空路徑。
+- **403 訊息中文變亂碼**：回傳純文字時沒有指定編碼，瀏覽器猜錯字元集；加上 `media_type="text/plain; charset=utf-8"` 就正常了。
+- **反向代理下路徑遺失學號前綴**：CSS、前端 `fetch` 和 Swagger UI 的 `/openapi.json` 都用開頭有 `/` 的絕對路徑，在 `/s學號/` 底下會直接打到學校主機的根目錄而 404。改成相對路徑（例如 `api/health`、`openapi.json`）後才正常，這是 AI 一開始沒有考慮到的部署環境差異。
+- **瀏覽器快取讓修改看起來沒生效**：改完重新整理還是舊畫面，用無痕視窗，或在 F12 → Network 勾選 Disable cache，才能確定看到的是最新結果。
+
+# W04 AI 學習心得
+
+本週完成 notes 的 CRUD（`POST`、`GET` 列表與單筆、`PUT`、`DELETE`），用 Swagger UI 測試正常與異常情況，並把專案拆成 `routers`、`schemas`、`repositories`、`core` 分層架構。
+
+- **刪除後新增「跳號」不是 Bug**：刪掉 ID 4 後，新增的資料是 5 而不是 4。這是 Sequence 只會往前遞增的正常行為，避免舊 ID 和新資料混淆。
+- **刪除不存在的資料要回 404**：一開始沒有先檢查資料是否存在就刪除，回應不符合 REST 慣例。改成先查詢，查不到就回 `404 Not Found`。
+- **同名檔案匯入混淆**：分層後 `routers`、`schemas`、`models` 都有 `notes.py`，import 路徑寫不清楚就會拿錯物件，要寫出完整的模組路徑。
+- **改用 ORM 新增時缺少 Sequence 權限**：`POST` 時出現 `permission denied for sequence notes_id_seq`，因為自動遞增的 ID 需要讀寫 sequence。對 `dev_user` 補上 sequence 的 `USAGE, SELECT, UPDATE` 後，才順利回 `201 Created`。
+
+# W05 AI 學習心得
+
+本週請 AI 把 Moodle 教材的 MSSQL 腳本（TravelTest.sql）改寫成 PostgreSQL 的 `academic.sql`，建立 `class`、`inheritance`、`co`、`object` 資料表、預存函式 `insertClass`，以及給 API 用的 VIEW（`vd_subclass`、`vd_objectlist`、`vd_object`），再用 Swagger UI 測試側邊選單、景點列表和景點詳細資訊。
+
+- **建錯資料庫導致 500**：API 回 500，原本以為是 SQL 寫錯，其實是 `psql` 預設連到 `postgres` 資料庫，資料表、函式和 VIEW 全建錯地方。`\c fastapi_dev` 後重新執行腳本就好了。
+- **列表查詢回傳空陣列**：`vd_objectlist` 是透過中介表 `co` 把分類和景點 JOIN 起來，景點資料存在，但 `co` 裡沒有綁到正確的 `cid`，就完全查不到。
+- **詳細資訊只顯示第一筆**：同一個景點出現測試時誤綁的分類，因為 API 用 `.fetchone()` 只拿第一筆。刪掉 `co` 裡的錯誤測試資料後才回傳正確的分類路徑。
+- **VIEW 也要授權**：`dev_user` 讀不到新建的 VIEW，要另外 `GRANT SELECT`，而且只授權 VIEW，不開放底層資料表（API 最小授權原則）。
+- **用 VIEW 取代 ORM 關聯**：把多表 JOIN 放在 VIEW 裡，Python 只要查一次，不會發生 ORM 每筆資料再查一次的 N+1 問題。
+- **測試資料要對齊情境**：教材結構是旅遊景點，但我塞的測試分類偏向校務（主控台、授課等），測試時要注意查詢條件和資料是否對應同一個情境。
+
+# W06 AI 學習心得
+
+本週請 AI 實作 Google 登入：`/api/auth/google/login` 導向 Google，callback 驗證後把會員寫入 `member` 表，FastAPI 再簽發自己的 JWT 放進 HttpOnly cookie，`/api/auth/me` 回傳登入者資料，notes 與 subclass API 要登入才能用，最後加上 `/api/auth/logout`。
+
+- **Callback 路徑 404**：測試 `/api/auth/callback/` 得到 404，實際路徑是 `/api/auth/google/callback`。AI 為此加了 alias，但正式設定仍應統一使用 Google Console 登記的那一條。
+- **Google 回報 request invalid**：`.env` 的 `GOOGLE_REDIRECT_URI` 結尾多了 `/`，跟 Console 登記的不一樣。redirect URI 必須逐字相同，連尾端斜線都算。
+- **直接打開 callback 一定失敗**：沒有從 login 開始，就沒有對應的 state 和 code，這不代表程式壞了，測試必須從 `/google/login` 重新走完整流程。
+- **Callback 回 500 是資料庫權限**：`dev_user` 對 `member` 沒有 `INSERT`、`SELECT`，也沒有 `member_id_seq` 的權限。AI 把 `GRANT` 加進 `createtables.sql`，但改 SQL 檔不會改到已存在的資料庫，還是要用 owner 實際執行一次。
+- **沒登入卻回 500**：原本驗證流程會先連資料庫，資料庫不能用時匿名請求也會 500。改成「先驗 JWT、再查資料庫」後，沒登入一律回 401。
+- **不要用 email 識別會員**：用 Google 的 `sub` 存成 `google_sub` 做 upsert，而且 `email_verified` 必須是 true；JWT 的 `sub` 則是本系統的 `member.id`。
+- **Secret 外洩**：對話中曾貼出 Google client secret，必須到 Console 輪替。`.env`、secret、JWT、cookie 都不能 commit 或寫進文件。
+
+# W07 AI 學習心得
+
+本週把教務系統照 EER 設計成獨立的 `academic_eer` schema（`member`、`course`、`section` 等繼承 `object`，`faculty`、`staff`、`student` 再繼承 `member`），用 Codex 產生 `vdata.sql` 大量測資（5 個系、600 門課、1,133 個開課班、750 位學生、50 位老師、10 位職員），在 `public` 建立 VIEW `eer_subclass`，並讓登入後的選單依會員 ID 載入。
+
+- **EER 圖的畫法**：一開始關聯線中途分叉、沒標基數，子類別的主鍵也各自取名。修正成每條關聯各自連線、補上基數，子類別主鍵統一對應 `object.oid`（同時是 PK 和 FK）。
+- **Codex 連錯資料庫**：Codex 沒有之前 Copilot 的對話紀錄，給的指令連到 `academic_eer_demo`，要自己改成 `fastapi_dev`。
+- **BIG5 編碼錯誤**：執行 `academic_EER.sql` 出現 `character with byte sequence 0x96 0xe9 in encoding "BIG5"`，psql 把 UTF-8 檔案當成 BIG5 讀。檔案確認是 UTF-8 後，在開頭加上 `\encoding UTF8` 解決。
+- **JOIN 寫法風格**：AI 預設寫 `INNER JOIN`，但我習慣 `FROM` 列出所有資料表、`WHERE` 寫 `T1.PK = T2.FK`，對照 EER 圖比較清楚，所以請 AI 改寫成 `test_wke.sql`。
+- **學號全部是 s115 開頭**：檢查資料時發現測資學號都沒有依入學年度產生，用 `'s' || admission_year || right(student_no, 6)` 批次更新。
+- **選單寫死 `pcid=4`**：前端固定查 `pcid=4`，`/auth/me` 也沒有回傳 `id`。改成後端回傳 `member.id`，前端用 `profile.id` 呼叫 `/subclass/pcid/{id}`。
+
+# W08 AI 學習心得
+
+本週理解 PostgreSQL Schema 是同一個資料庫裡的命名空間，把 `eer_subclass` 加上物件數量 `n`、新增 `eer_co`，並新增不用登入的 `/api/root`、`/api/root/co/{cid}`，把查子分類的程式抽成共用函式。
+
+- **沒寫 Schema 找不到表**：資料表在 `academic_eer`、VIEW 在 `public`，沒加前綴時要看 `search_path`，容易出現 `relation ... does not exist` 或查到 0 筆。明確寫 `academic_eer.class` 最保險。
+- **`n = 0` 的分類消失**：計數要用 `LEFT JOIN co` 加 `GROUP BY`，用一般 JOIN 的話，沒有物件的分類會整筆不見。
+- **VIEW 改欄位要先刪掉**：`CREATE OR REPLACE VIEW` 不能改欄位，要先 `DROP VIEW` 再建，建完要重新 `GRANT SELECT` 給 `dev_user`。函式改參數名稱也一樣，`CREATE OR REPLACE FUNCTION` 會出現 `cannot change name of input parameter`，要先 `DROP FUNCTION`。
+- **不要依賴約束名稱**：`insertClass` 寫 `ON CONFLICT ON CONSTRAINT pk_inheritance`，實際主鍵名稱不同就出錯，改成 `ON CONFLICT (pcid, ccid)`。
+- **動態排序要用白名單**：兩支 API 只差在排序（`n` 或 `cid`），共用 `get_subclasses_by_pcid` 加上 `order_by` 參數。欄位名稱不能用 `%s` 參數化，所以用 `Literal["cid", "n"]` 限制只能傳這兩個值，再用 `sql.Identifier` 組進 `ORDER BY`，避免 SQL Injection。
+- **終端機亂碼不等於資料壞掉**：Windows 終端機有時顯示異常，但透過 API 查回來的資料是正常的繁體中文，要以實際查詢結果為準。
+
+
 # W09 AI 學習心得
 
 本週實作 `GET /api/courses`：分頁（page、size）、篩選（department）、關鍵字搜尋（keyword），並把 JOIN 與固定條件抽到 PostgreSQL VIEW `v_course_details`，最後用 `EXPLAIN (ANALYZE, BUFFERS)` 驗證效能。以下數字都是我在本機（PostgreSQL 18，10 萬筆測資）實際量到的。
@@ -99,3 +181,40 @@ Request ID 識別「單一一次 HTTP 請求」，每次都不同，用來對照
 - **`/api/health` 不代表資料庫正常**：所以另外用 `docker compose exec` 在容器裡直接連資料庫，得到 `('fastapi_dev', 'dev_user', IPv4Address('127.0.0.1'))`，再用 SQL 查 `api_logs` 確認有新紀錄，容器 log 也沒有寫入失敗訊息。
 - **兩個方向的來源 IP**：PostgreSQL 看到容器的連線來自 `127.0.0.1`（Docker Desktop 把 `host.docker.internal` 轉回本機），所以 `pg_hba.conf` 不用改；反過來，容器看到瀏覽器的請求來自 `172.18.0.1`，那是 Docker 為 compose 專案建立的虛擬網路閘道。如果是講義的 Ubuntu VM 架構，來源會是 VM 的區網 IP，就要改 `pg_hba.conf` 和防火牆。
 - **警告不等於錯誤**：容器 log 有 `AuthlibDeprecationWarning`（建議改用 httpx2），只是警告，不影響執行。
+
+# W12 AI 學習心得
+
+本週不再新增功能，而是把前 11 週的專案收尾：檢查 Secrets、補上 pytest、確認部署架構與 User Flow。以下結果都是我在本機實測的：`python -m pytest -v` 得到 `11 passed`（含 2 個 403 權限測試，以及 2 個對公開網址 `https://demo.wke.csie.ncnu.edu.tw/s115321520` 的 Smoke Test；未設定 `SMOKE_URL` 時這 2 個會自動 skip），`127.0.0.1:7777/api/health` 回 `{"status":"ok"}`，登入後 `notes` 回 200，系統頁的錯誤處理測試皆回統一 JSON 格式。
+
+## 1. 為何 AI 對「/api/root 未驗證」只給 9/10 的信心？
+
+因為「沒有驗證」是程式碼看得出來的事實（endpoint 沒有 `Depends(get_current_member)`），但「這些資料該不該公開」是業務判斷，程式本身無法證明。AI 能確定漏洞存在，卻不能確定影響有多大，所以修法是確定的、嚴重度保留一分。這提醒我 AI 的資安審查只能指出「可能的問題」，資料是否敏感、誰該看得到，還是要由開發者自己決定。我的 Notes API 已在 router 層加上 `dependencies=[Depends(get_current_member)]`，整組 CRUD 都需要 JWT。
+
+## 2. 為何不能把密鑰的預設值寫在程式裡？
+
+`os.getenv("JWT_SECRET_KEY", "某個預設值")` 看起來很方便，但程式碼會 push 到 GitHub，預設值等於公開。如果部署時忘了設定環境變數，程式不會報錯，而是默默用這個公開的值簽 JWT 和 Session cookie，別人就能自己偽造合法的登入憑證。正確做法是 fail fast：讀不到就 `raise RuntimeError`，讓程式啟動失敗，逼自己在部署時發現。另外用 `git ls-files` 和 `git log --all -- .env` 確認 `.env` 從來沒被 commit 過，因為 `.gitignore` 只能擋「還沒被追蹤」的檔案。
+
+## 3. TestClient 和 Smoke Test 有什麼不同？
+
+`TestClient` 在記憶體裡直接呼叫 FastAPI application，不用開 uvicorn、不經過網路，測的是「本機程式邏輯對不對」。Smoke Test 用 `httpx` 打真正部署後的公開網址，測的是「整條路（Proxy → Server → App）是不是真的通」。兩者互補：TestClient 全過不代表公開網址能用，反過來公開網址回 200 也不代表每個功能都正常，所以最後仍要手動走一次 User Flow，並用 DevTools 檢查 Console 與 Network。
+
+## 4. 請 AI 產生測試時要注意什麼？
+
+- **測試要對應目前的 API**：講義範例是 `from main import app`、`/health`，但我的專案是 `from app.main import app`、`/api/health`，照抄會直接 import 失敗。
+- **不只測成功，也要測該擋的有擋住**：我測了未登入與假 Token 都要回 401，確認最後的修改沒有破壞權限檢查。
+- **status code 與回應格式**：我的 Exception Handler 把錯誤統一成 `{"success": false, "error": {"code": ...}}`，所以斷言要檢查 `error.code == "HTTP_401"`，不能照抄 FastAPI 預設的 `detail`。
+- **測試資料不要污染正式 DB**：我只寫唯讀的測試，不在測試裡新增或刪除筆記；但 `import app.main` 會執行 `create_all`，Middleware 也會寫 `api_logs`，所以跑測試時資料庫要開著，log 也會多出測試紀錄。
+- **不要放真正的 Secret**：測試程式不寫任何密鑰，Smoke Test 的網址也用環境變數 `SMOKE_URL` 傳入。
+
+## 5. 本週 AI 產生的程式碼中，自己發現、修正或驗證了哪些問題？
+
+- **寫死的預設密鑰**：`main.py` 的 `SESSION_SECRET_KEY` 與 `security.py` 的 `JWT_SECRET_KEY` 都有寫死預設值，改成讀不到就拋錯。
+- **`load_dotenv()` 的順序 bug**：改成 fail fast 後，`run.bat` 一啟動就出現 `RuntimeError: 缺少環境變數 JWT_SECRET_KEY`。追 Traceback 發現 `main.py` 先執行 `from app.routers import auth` → 載入 `security.py`，而 `load_dotenv()` 寫在後面，所以 `security.py` 讀取時 `.env` 根本還沒載入。也就是說之前一直在用程式碼裡公開的預設密鑰簽 JWT，只是因為有預設值所以沒壞。把 `load_dotenv()` 移到 `main.py` 最上方才真正修好，換密鑰後重新登入即可。
+- **pytest 找不到**：`No module named pytest` 是因為終端機沒啟用 venv，用到系統的 Python 3.10。啟用 `venv\Scripts\Activate.ps1` 後安裝並更新 `requirements.txt`。
+- **CORS 不需要設定**：我的前端 `webui` 由同一個 FastAPI 提供，前後端同 Origin，所以沒有加 CORS，也就沒有 `Allow-Origin: *` 的風險。
+- **Backend 不直接暴露**：Docker 版綁定 `127.0.0.1:7777`，只讓本機連；對外展示則透過學校的 HTTPS Reverse Proxy 轉到 7777，使用者不直接連後端。
+- **Console 紅字不等於 bug**：系統頁的 `courses/0`、`courses/abc`、`courses/999` 是刻意觸發 404 / 422 / 500 的錯誤處理測試，回應都有統一格式與 `request_id`。
+- **補上 403 權限檢查**：原本只有 401（沒登入擋下），但只要登入就能修改、刪除「所有人」的筆記。我在 `notes` 加上 `owner_id` 記錄建立者，修改與刪除前用 `ensure_owner()` 檢查，不是本人就回 403。舊筆記 `owner_id` 為 NULL，視為共用筆記，避免既有資料突然無法編輯。測試用 `app.dependency_overrides` 把 `get_current_member` 換成指定的假會員，不用真的登入 Google 就能測「別人改 → 403、本人改 → 200」，測完自動刪除測試筆記，不污染資料庫。
+- **`create_all` 不會改舊表**：新增欄位後必須手動 `ALTER TABLE`。用 API 的 `dev_user` 執行時出現 `must be owner of table notes`，因為 W10 只給它最小權限；改用 `postgres` 管理員執行才成功，也確認了平常 API 帳號無法修改資料表結構是正確的設計。
+- **公開網址 502**：本機 `127.0.0.1:7777` 正常，但學校網址回 502，代表 Proxy 連不到我的電腦而不是程式錯誤。我在校外用 VPN（IP `10.99.1.138`），與 Proxy 原本轉發的位址不同，請助教調整後 Smoke Test 即通過。也學到在自己電腦開自己的 IP 一定會通，不能用來證明外部連得進來。
+- **警告不等於錯誤**：pytest 的 4 個 warnings 都是套件的 DeprecationWarning（httpx2、Pydantic class-based config），不影響執行。

@@ -10,3 +10,5 @@ class Note(Base):
     title = Column(String(100), nullable=False)
     content = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    # W12：筆記擁有者（member.id）；舊筆記為 NULL，視為共用筆記
+    owner_id = Column(Integer, nullable=True, index=True)

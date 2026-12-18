@@ -1,6 +1,10 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+
+# W12：必須最先載入 .env，後面 import 的模組（如 security.py）才讀得到環境變數
+load_dotenv()
+
 from fastapi import APIRouter, FastAPI, HTTPException, Response
 from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.responses import FileResponse
@@ -27,8 +31,7 @@ import uuid
 from fastapi import BackgroundTasks
 from app.logging_db import save_log
 
-# 1. 讀取 .env 設定檔與資料庫連線字串
-load_dotenv()
+# 1. 讀取資料庫連線字串（.env 已在檔案最上方載入）
 DATABASE_URL = os.getenv("DATABASE_URL")
 
 # 2. 自動在 PostgreSQL 建立 notes 資料表（若已存在會自動略過）
@@ -125,7 +128,9 @@ async def logging_middleware(request: Request, call_next):
   return response
 
 # 讀取 Session 密鑰
-SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY", "fallback-session-key-random")
+SESSION_SECRET_KEY = os.getenv("SESSION_SECRET_KEY")
+if not SESSION_SECRET_KEY:
+  raise RuntimeError("缺少環境變數 SESSION_SECRET_KEY")
 
 # 掛載 Session 中介軟體（必須掛在 app 最前面，以支援 OAuth state 驗證）
 app.add_middleware(SessionMiddleware, secret_key=SESSION_SECRET_KEY)

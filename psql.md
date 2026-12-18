@@ -1,3 +1,7 @@
+psql.md作業 Repo：https://github.com/az7876141/fastapi-backend
+
+期末專題 Repo：https://github.com/az7876141/campus-radar
+
 # FastAPI + PostgreSQL 後端系統開發：12 週實作課程
 
 > 針對已有全端開發與系統架構背景的學習者設計，跳過基礎語法複習，直接進入後端系統的實務建構。每週包含：學習目標、為什麼這樣安排、實作步驟、本週練習、驗收標準。
@@ -4336,11 +4340,11 @@ assert
 
 期末不用建立完整 Test Suite。建議至少選 3～5 個核心測試：
 
-[ ] /health → 200
-[ ] 正常查詢 → 200
-[ ] 找不到資料 → 404
-[ ] 未登入存取受保護 API → 401
-[ ] 沒有權限執行操作 → 403
+[x] /health → 200
+[x] 正常查詢 → 200
+[x] 找不到資料 → 404
+[x] 未登入存取受保護 API → 401
+[x] 沒有權限執行操作 → 403
 
 例如：
 
@@ -4489,25 +4493,33 @@ Test data 是否會污染正式 DB？
 
 ### 14. W12 最終 Checklist
 
-[ ] 核心功能完成
-[ ] Frontend → API → DB 正常
-[ ] Login / Permission 正常
+[x] 核心功能完成
+[x] Frontend → API → DB 正常
+[x] Login / Permission 正常
 
-[ ] HTTPS / Reverse Proxy 設定正確
-[ ] Secrets 使用 Environment Variables
-[ ] .env 未進 GitHub
-[ ] CORS 設定正確
-[ ] Backend 沒有不必要地直接暴露
+[x] HTTPS / Reverse Proxy 設定正確
+[x] Secrets 使用 Environment Variables
+[x] .env 未進 GitHub
+[x] CORS 設定正確
+[x] Backend 沒有不必要地直接暴露
 
-[ ] pytest 可以執行
-[ ] 核心 API 至少有基本測試
-[ ] 部署後網址 Smoke Test 正常
+[x] pytest 可以執行
+[x] 核心 API 至少有基本測試
+[x] 部署後網址 Smoke Test 正常
 
-[ ] Console 無重大 Error
-[ ] Network 無異常 Request
-[ ] 主要 User Flow 已人工測試
+[x] Console 無重大 Error
+[x] Network 無異常 Request
+[x] 主要 User Flow 已人工測試
 
-[ ] 公開 Deployment URL 可以 Demo
+[x] 公開 Deployment URL 可以 Demo
 
 > 完成專案不是「程式可以跑」而已，而是核心功能可測試、可安全部署，最後能從公開網址完整 Demo。
 > **藉由此過程學習到完整系統架構，更清楚如何AI coding**
+
+### 心得
+- 檢查 Secrets 時發現 `SESSION_SECRET_KEY` 與 `JWT_SECRET_KEY` 都寫死了預設值。若部署時忘了設定環境變數，程式不會報錯，而是默默改用 GitHub 上看得到的公開密鑰，別人就能偽造 Session cookie 或登入 Token。改成讀不到就直接拋出錯誤（fail fast），讓問題在啟動時就被發現。
+- 改成 fail fast 之後，馬上抓出一個原本被預設值藏起來的 bug：`main.py` 的 `load_dotenv()` 寫在 `from app.routers import auth` 等 import 之後，導致 `security.py` 載入時 `.env` 還沒被讀取，之前其實一直在用程式碼裡的公開預設密鑰簽 JWT。把 `load_dotenv()` 移到檔案最上方後才真正讀到 `.env` 的值，也體會到「有預設值所以不會壞」反而會讓錯誤更難被發現。
+- 第一次執行 pytest 出現 `No module named pytest`，原因是終端機沒有啟用 venv，`python` 用到的是系統的 Python。啟用 `venv\Scripts\Activate.ps1` 後再安裝與執行才正常，也更清楚虛擬環境就是專案專屬的套件環境。
+- 測試分成兩種：`TestClient` 在記憶體中直接呼叫 FastAPI，不用啟動 Server 就能測本機程式；Smoke Test 則用 `httpx` 打真正部署後的公開網址，確認服務真的活著。Smoke Test 用 `SMOKE_URL` 環境變數控制，沒設定時自動 skip，平常跑 pytest 不會因為網路問題失敗。
+- 測試不只測成功案例，也要測「該擋的有沒有擋住」，例如未登入與假 Token 都應回 401，才能確認最後的修改沒有破壞權限檢查。
+- 用 DevTools 檢查時，Console 出現的 404 / 422 / 500 紅字是系統頁刻意觸發的錯誤處理測試，回應皆為統一的 `success / error / request_id` 格式，確認 W10 的錯誤處理仍正常運作；瀏覽器只要遇到 4xx、5xx 就會標紅，不代表程式有 bug。
